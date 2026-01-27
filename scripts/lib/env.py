@@ -4,8 +4,11 @@ import os
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+# Config locations (checked in order, first found wins, env vars always override)
+REPO_ROOT = Path(__file__).parent.parent.parent  # scripts/lib/env.py -> repo root
+LOCAL_ENV_FILE = REPO_ROOT / ".env"  # .env in repo root (gitignored)
 CONFIG_DIR = Path.home() / ".config" / "last30days"
-CONFIG_FILE = CONFIG_DIR / ".env"
+CONFIG_FILE = CONFIG_DIR / ".env"  # ~/.config/last30days/.env
 
 
 def load_env_file(path: Path) -> Dict[str, str]:
@@ -32,11 +35,21 @@ def load_env_file(path: Path) -> Dict[str, str]:
 
 
 def get_config() -> Dict[str, Any]:
-    """Load configuration from ~/.config/last30days/.env and environment."""
-    # Load from config file first
+    """Load configuration from .env files and environment.
+
+    Priority (highest to lowest):
+    1. Environment variables
+    2. .env in repo root (for local development)
+    3. ~/.config/last30days/.env (for system-wide config)
+    """
+    # Load from user config file first (lowest priority file)
     file_env = load_env_file(CONFIG_FILE)
 
-    # Environment variables override file
+    # Local .env overrides user config
+    local_env = load_env_file(LOCAL_ENV_FILE)
+    file_env.update(local_env)
+
+    # Environment variables override all files
     config = {
         'OPENAI_API_KEY': os.environ.get('OPENAI_API_KEY') or file_env.get('OPENAI_API_KEY'),
         'XAI_API_KEY': os.environ.get('XAI_API_KEY') or file_env.get('XAI_API_KEY'),
@@ -50,8 +63,8 @@ def get_config() -> Dict[str, Any]:
 
 
 def config_exists() -> bool:
-    """Check if configuration file exists."""
-    return CONFIG_FILE.exists()
+    """Check if any configuration file exists."""
+    return LOCAL_ENV_FILE.exists() or CONFIG_FILE.exists()
 
 
 def get_available_sources(config: Dict[str, Any]) -> str:
